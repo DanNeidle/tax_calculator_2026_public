@@ -1023,6 +1023,7 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 }
 .info__tip--marginal { left: -8px; }
 .info__tip--effective { right: -8px; }
+.info__tip--ani { left: -8px; }
 .info:hover .info__tip, .info:focus-visible .info__tip, .info.is-open .info__tip { opacity: 1; visibility: visible; transform: none; }
 @media (max-width: 760px) { .info__tip { width: min(250px, 72vw); } }
 /* The real checkbox must sit above the drawn track, or the track swallows the click */
@@ -1105,6 +1106,7 @@ html.is-framed .masthead { display: none; }
 .extras--four .extra { padding-inline: 6px; align-content: space-between; }
 .extras--four .extra__label, .extras--four .extra__state { white-space: normal; line-height: 1.2; }
 .is-cgt { background: var(--seg-tax); opacity: .7; }
+.is-giftaid { background: var(--seg-pension); opacity: .55; }
 .control__head { position: relative; display: flex; align-items: center; gap: 3px; }
 .salary__suffix { flex: none; font-size: .74rem; color: var(--ink-3); white-space: nowrap; }
 .row--tip { position: relative; }
@@ -1133,3 +1135,6 @@ html.is-framed .masthead { display: none; }
 
 /* The value mustn't widen its box: the labels set the widths, and a long value wraps */
 .extras--four .extra__state { contain: inline-size; width: 100%; }
+/* Five boxes wrap three and two, so no label is cut short */
+.extras--wrap { flex-wrap: wrap; }
+.extras--wrap .extra { flex-basis: 30%; }
