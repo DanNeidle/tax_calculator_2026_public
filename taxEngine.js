@@ -122,7 +122,8 @@ of a spurious 98.2% reading in the 2025 chart.
         // 'auto' takes whichever of actual expenses or the £1,000 property allowance
         // leaves less tax; the other values force one route.
         propertyRoute: 'auto',         // 'auto' | 'expenses' | 'allowance'
-        otherSacrifice: 0              // non-pension salary sacrifice (employees only)
+        otherSacrifice: 0,             // non-pension salary sacrifice (employees only)
+        giftAid: 0                     // Gift Aid donations: what the donor paid, before the charity's top-up
     };
 
     function household(overrides) {
@@ -255,6 +256,12 @@ of a spurious 98.2% reading in the 2025 chart.
         return (grossIncome + rate * threshold) / (1 + rate * retained);
     }
 
+    /** The basic rate at which personal pension contributions and Gift Aid donations are grossed up. */
+    function reliefAtSourceRate(dataset) {
+        return dataset && dataset['pension relief at source rate'] !== undefined
+            ? dataset['pension relief at source rate'] : 0.20;
+    }
+
     function pensionFor(grossIncome, h, dataset) {
         // Default to relief at source rather than sacrifice: an unrecognised value
         // should not silently grant NI relief it may not be entitled to.
@@ -275,8 +282,7 @@ of a spurious 98.2% reading in the 2025 chart.
             ? Number(dataset['pension relief at source basic amount']) || 0 : 0;
         const limit = Math.max(earnings, basicAmount);
         const contribution = Math.max(0, Math.min(requested, limit));
-        const reliefRate = dataset && dataset['pension relief at source rate'] !== undefined
-            ? dataset['pension relief at source rate'] : 0.20;
+        const reliefRate = reliefAtSourceRate(dataset);
         return {
             gross: contribution,
             employeeOutlay: method === 'relief_at_source' ? contribution * (1 - reliefRate) : contribution,
@@ -699,6 +705,7 @@ of a spurious 98.2% reading in the 2025 chart.
         const bandExtension = opts.bandExtension || 0;
 
         let totalTax = 0;
+        let loanCharge = 0;
         let taxableNetIncome;
         const bandBreakdown = [];
         const adjustments = [];
@@ -727,7 +734,7 @@ of a spurious 98.2% reading in the 2025 chart.
             }
 
             if (loanPlan) {
-                const loanCharge = (loanPlan.components || []).reduce((sum, component) => {
+                loanCharge = (loanPlan.components || []).reduce((sum, component) => {
                     if (studentLoanIncome > component.threshold) {
                         return sum + (studentLoanIncome - component.threshold) * component.rate;
                     }
@@ -848,6 +855,20 @@ of a spurious 98.2% reading in the 2025 chart.
             }
         }
 
+        // Gift Aid: the charity reclaims basic-rate tax on the grossed-up donation, so the
+        // donor must pay at least that much income tax and capital gains tax, or HMRC
+        // charges the difference. Student loan repayments aren't tax.
+        if (isIncomeTax && opts.giftAidClaim > 0) {
+            const taxPaid = totalTax - loanCharge + (investment ? investment.gainsTax : 0);
+            const shortfall = Math.max(0, opts.giftAidClaim - taxPaid);
+            if (shortfall > 0) {
+                totalTax += shortfall;
+                if (collectDetails) {
+                    adjustments.push({ label: 'Gift Aid tax charge', amount: shortfall, type: 'debit' });
+                }
+            }
+        }
+
         if (!isIncomeTax && taxType === 'NI class 4 (self-employed)') {
             const class2 = class2Contribution(grossIncome, dataset['NI class 2 (self-employed)']);
             if (class2 > 0) {
@@ -922,10 +943,17 @@ of a spurious 98.2% reading in the 2025 chart.
             ? Math.max(0, taxablePay + pensionIncome + (unearnedCounts ? unearned : 0) - (usingRas ? pension.gross : 0))
             : split.taxableIncome;
         const aa = annualAllowanceFor(grossIncome, dataset, h, mode);
+        // Gift Aid works like relief at source: the charity claims the basic rate, and
+        // the grossed-up donation extends the bands and reduces adjusted net income.
+        const giftAid = positive(h.giftAid);
+        const giftAidGross = giftAid / (1 - reliefAtSourceRate(dataset));
         return {
             pension,
             payAfterSacrifice,
             otherSacrifice,
+            giftAid,
+            giftAidGross,
+            giftAidClaim: giftAidGross - giftAid,
             benefits,
             pensionIncome,
             investments,
@@ -939,8 +967,8 @@ of a spurious 98.2% reading in the 2025 chart.
             selfAssessment,
             employerNi: split.employerNi,
             aniIncome: Math.max(0, nonSavings + investments.savings + investments.dividends
-                - (usingRas ? pension.gross : 0)),
-            bandExtension: usingRas ? pension.gross : 0,
+                - (usingRas ? pension.gross : 0) - giftAidGross),
+            bandExtension: (usingRas ? pension.gross : 0) + giftAidGross,
             // The provider's basic-rate top-up is tax relief paid into the pension.
             // It isn't cash, but rates must count it, or a SIPP looks dearer than
             // net pay for the same take-home and the same pension.
@@ -977,6 +1005,7 @@ of a spurious 98.2% reading in the 2025 chart.
             bandExtension: ctx.bandExtension,
             studentLoanIncome: ctx.studentLoanIncome,
             annualAllowanceExcess: ctx.annualAllowance.excess,
+            giftAidClaim: ctx.giftAidClaim,
             investments: ctx.investments,
             rental: ctx.rental
         };
@@ -995,7 +1024,7 @@ of a spurious 98.2% reading in the 2025 chart.
             totalIncome: ctx.cashIncome + ctx.benefits,
             // Take-home cash. The pension pot is savings, not spendable income, so
             // it is reported separately rather than folded into net income.
-            netIncome: ctx.cashIncome - ctx.pension.employeeOutlay - ctx.otherSacrifice
+            netIncome: ctx.cashIncome - ctx.pension.employeeOutlay - ctx.otherSacrifice - ctx.giftAid
                 - (totalTax - cbCredit - ccCredit)
         };
     }
@@ -1028,6 +1057,7 @@ of a spurious 98.2% reading in the 2025 chart.
             bandExtension: ctx.bandExtension,
             studentLoanIncome: ctx.studentLoanIncome + extra,
             annualAllowanceExcess: ctx.annualAllowance.excess,
+            giftAidClaim: ctx.giftAidClaim,
             overrides: {
                 incomeSplit: {
                     baseAmount: ctx.taxableIncome,
@@ -1073,6 +1103,7 @@ of a spurious 98.2% reading in the 2025 chart.
             bandExtension: ctx.bandExtension,
             studentLoanIncome: ctx.studentLoanIncome,
             annualAllowanceExcess: ctx.annualAllowance.excess,
+            giftAidClaim: ctx.giftAidClaim,
             investments: ctx.investments,
             rental: ctx.rental
         });
@@ -1085,12 +1116,16 @@ of a spurious 98.2% reading in the 2025 chart.
         const loanRepayments = incomeTaxDetails.adjustments
             .filter(a => a.label === 'Student loan').reduce((sum, a) => sum + a.amount, 0);
         const displayedTotalTax = totalTax - loanRepayments;
-        const cashTakeHome = ctx.cashIncome - ctx.pension.employeeOutlay - ctx.otherSacrifice - totalTax;
+        const cashTakeHome = ctx.cashIncome - ctx.pension.employeeOutlay - ctx.otherSacrifice - ctx.giftAid - totalTax;
         const totalIncome = ctx.cashIncome + ctx.benefits;
         const withoutPension = ctx.pension.gross > 0
             ? totals(income, dataset, household(Object.assign({}, h, { pensionContribution: 0 }))) : null;
         const pensionNetCost = withoutPension
             ? withoutPension.netIncome - (cashTakeHome + cbCredit + ccCredit) : 0;
+        const withoutGiftAid = ctx.giftAid > 0
+            ? totals(income, dataset, household(Object.assign({}, h, { giftAid: 0 }))) : null;
+        const giftAidNetCost = withoutGiftAid
+            ? withoutGiftAid.netIncome - (cashTakeHome + cbCredit + ccCredit) : 0;
         const adjustedTotalTax = totalTax - cbCredit - ccCredit - ctx.reliefAtSource;
         // An employee's payroll knows nothing of a personal pension, so relief beyond
         // the provider's basic-rate top-up arrives through Self Assessment or a tax code change.
@@ -1113,6 +1148,12 @@ of a spurious 98.2% reading in the 2025 chart.
             pensionIncome: ctx.pensionIncome,
             investments: ctx.investments,
             otherSacrifice: ctx.otherSacrifice,
+            giftAid: ctx.giftAid,
+            giftAidGross: ctx.giftAidGross,
+            giftAidClaim: ctx.giftAidClaim,
+            giftAidNetCost,
+            giftAidCharge: incomeTaxDetails.adjustments
+                .filter(a => a.label === 'Gift Aid tax charge').reduce((sum, a) => sum + a.amount, 0),
             reliefViaReturn,
             taxRate: totalIncome === 0 ? 0 : displayedTotalTax / totalIncome * 100,
             pensionNetCost,

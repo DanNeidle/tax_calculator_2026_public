@@ -124,8 +124,10 @@ to use it however they wish provided they attribute it to Tax Policy Associates 
         <dl class="cp-rates">
             <div class="rate"><dt>Marginal tax rate<button type="button" class="info" :class="{ 'is-open': openTip === 'marginal' }" aria-label="What is the marginal tax rate?" :aria-expanded="openTip === 'marginal'" aria-describedby="tip-marginal" @click="openTip = openTip === 'marginal' ? null : 'marginal'" @keydown.esc="openTip = null" @blur="openTip = null"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".9" fill="currentColor" stroke="none"/></svg><span class="info__tip info__tip--marginal" id="tip-marginal" role="tooltip">How much of your next £1 of pay you lose: in income tax, national insurance and student loan repayments, and in allowances and benefits withdrawn as you earn more.</span></button></dt><dd>{{ fmtPct(summary.marginalRate) }}</dd></div>
             <div class="rate"><dt>Effective tax rate<button type="button" class="info" :class="{ 'is-open': openTip === 'effective' }" aria-label="What is the effective tax rate?" :aria-expanded="openTip === 'effective'" aria-describedby="tip-effective" @click="openTip = openTip === 'effective' ? null : 'effective'" @keydown.esc="openTip = null" @blur="openTip = null"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".9" fill="currentColor" stroke="none"/></svg><span class="info__tip info__tip--effective" id="tip-effective" role="tooltip">Everything you pay in income tax, national insurance and student loan repayments, less any child benefit, childcare support and pension tax relief you receive, as a share of all your income.</span></button></dt><dd>{{ fmtPct(summary.effectiveRate) }}</dd></div>
+            <div class="rate rate--wide"><dt>Adjusted net income<button type="button" class="info" :class="{ 'is-open': openTip === 'ani' }" aria-label="What is adjusted net income?" :aria-expanded="openTip === 'ani'" aria-describedby="tip-ani" @click="openTip = openTip === 'ani' ? null : 'ani'" @keydown.esc="openTip = null" @blur="openTip = null"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".9" fill="currentColor" stroke="none"/></svg><span class="info__tip info__tip--ani" id="tip-ani" role="tooltip">Your total income, less pension contributions and Gift Aid donations (with the basic-rate top-up). It decides when you lose child benefit, your personal allowance and some childcare support.</span></button></dt><dd>{{ fmtMoney(summary.adjustedNetIncome) }}</dd></div>
             <div class="rate rate--wide" v-if="pensionActive && summary.pensionNetCost >= 0"><dt>{{ fmtMoney(summary.pensionGross) }} into your pension costs you</dt><dd>{{ fmtMoney(summary.pensionNetCost) }}</dd></div>
             <div class="rate rate--wide" v-if="pensionActive && summary.pensionNetCost < 0"><dt>{{ fmtMoney(summary.pensionGross) }} into your pension leaves you better off by</dt><dd>{{ fmtMoney(-summary.pensionNetCost) }}</dd></div>
+            <div class="rate rate--wide" v-if="summary.giftAid > 0"><dt>{{ fmtMoney(summary.giftAidGross) }} to charity {{ summary.giftAidNetCost >= 0 ? 'costs you' : 'leaves you better off by' }}</dt><dd>{{ fmtMoney(Math.abs(summary.giftAidNetCost)) }}</dd></div>
             <div class="rate rate--wide" v-if="headroomNote"><dt>You can earn this much more before {{ headroomNote.what }}</dt><dd>{{ fmtMoney(headroomNote.room) }}</dd></div>
         </dl>
 
@@ -153,7 +155,7 @@ to use it however they wish provided they attribute it to Tax Policy Associates 
                 <label class="row__label" for="marriage">Marriage allowance received</label>
                 <span class="switch"><input id="marriage" type="checkbox" role="switch" v-model="household.includeMarriageAllowance"><span aria-hidden="true"></span></span>
             </div>
-            <div class="extras extras--four" role="group" aria-label="Pension, student loan, childcare and salary sacrifice">
+            <div class="extras extras--four extras--wrap" role="group" aria-label="Pension, student loan, childcare, salary sacrifice and charity donations">
                 <button type="button" class="extra" :class="{ 'is-set': pensionActive, 'is-open': openPanel === 'pension' }" :aria-expanded="openPanel === 'pension'" aria-controls="panel-pension" @click="openPanel = openPanel === 'pension' ? null : 'pension'">
                     <span class="extra__label">Pension</span>
                     <span class="extra__state">{{ pensionActive ? fmtMoney(summary.pensionGross) : 'Add' }}</span>
@@ -169,6 +171,10 @@ to use it however they wish provided they attribute it to Tax Policy Associates 
                 <button type="button" class="extra" :class="{ 'is-set': summary.otherSacrifice > 0, 'is-open': openPanel === 'sacrifice' }" :aria-expanded="openPanel === 'sacrifice'" aria-controls="panel-sacrifice" @click="openPanel = openPanel === 'sacrifice' ? null : 'sacrifice'">
                     <span class="extra__label">Salary<br>sacrifice</span>
                     <span class="extra__state">{{ summary.otherSacrifice > 0 ? fmtMoney(summary.otherSacrifice) : 'Add' }}</span>
+                </button>
+                <button type="button" class="extra" :class="{ 'is-set': summary.giftAid > 0, 'is-open': openPanel === 'giftAid' }" :aria-expanded="openPanel === 'giftAid'" aria-controls="panel-gift-aid" @click="openPanel = openPanel === 'giftAid' ? null : 'giftAid'">
+                    <span class="extra__label">Charity</span>
+                    <span class="extra__state">{{ summary.giftAid > 0 ? fmtMoney(summary.giftAid) : 'Add' }}</span>
                 </button>
             </div>
             <transition name="slide"><div class="extra-panel" id="panel-pension" v-show="openPanel === 'pension'"><div class="subpanel" v-if="pensionEnabled">
@@ -228,6 +234,14 @@ to use it however they wish provided they attribute it to Tax Policy Associates 
                 <p class="hint">For example, an electric car or the cycle to work scheme. Enter pension salary sacrifice under Pension, and the car's taxable value under Benefits.</p>
             </div>
             <p class="hint" v-else>Salary sacrifice only applies to employees.</p></div></transition>
+            <transition name="slide"><div class="extra-panel" id="panel-gift-aid" v-show="openPanel === 'giftAid'"><div class="subpanel">
+                <div class="controls">
+                    <money-input v-model="household.giftAid" input-id="gift-aid" label="Given with Gift Aid"></money-input>
+                </div>
+                <p class="notice notice--info" v-if="summary.giftAid > 0">You give <b>{{ fmtMoney(summary.giftAid) }}</b> a year, and the charity claims the other {{ fmtMoney(summary.giftAidClaim) }} from HMRC at the basic rate. That {{ fmtMoney(summary.giftAidGross) }} comes off your adjusted net income. Any tax you save above the basic rate comes back to you through Self Assessment or a tax code change, not your monthly pay.</p>
+                <p class="notice notice--warn" v-if="summary.giftAidCharge > 0">Your income tax and capital gains tax ({{ fmtMoney(summary.giftAidClaim - summary.giftAidCharge) }}) is less than the {{ fmtMoney(summary.giftAidClaim) }} the charity claims, so HMRC charges you the {{ fmtMoney(summary.giftAidCharge) }} difference, which is included in your income tax above.</p>
+                <p class="hint">Donations without Gift Aid or payroll giving don't change your tax.</p>
+            </div></div></transition>
         </div>
 
         <div class="cp-stage">

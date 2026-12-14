@@ -228,6 +228,7 @@ const APP_OPTIONS = {
                     ? 'Paid to your pension provider' : 'Pension contributions from pay', amount: s.pensionEmployeeOutlay, fixed: true });
             }
             if (s.otherSacrifice > 0) rows.push({ label: 'Other salary sacrifice', amount: s.otherSacrifice, fixed: true });
+            if (s.giftAid > 0) rows.push({ label: 'Gift Aid donations', amount: s.giftAid, fixed: true });
             const cash = Math.round(s.cashTakeHome);
             this.roundToTotal(rows, Math.round(s.cashIncome) - cash);
             rows.push({ label: 'Cash take-home', amount: cash, total: true });
@@ -412,6 +413,7 @@ const APP_OPTIONS = {
                     amount: s.pensionEmployeeOutlay, fixed: true });
             }
             if (s.otherSacrifice > 0) deductions.push({ key: 'other', label: 'Other salary sacrifice', amount: s.otherSacrifice, fixed: true });
+            if (s.giftAid > 0) deductions.push({ key: 'giftaid', label: 'Gift Aid donations', amount: s.giftAid, fixed: true });
             this.roundToTotal(deductions, Math.round(s.cashIncome) - cash);
             return [{ key: 'home', label: 'Take-home', amount: cash }, ...deductions]
                 .filter(p => p.amount > 0).map(p => ({ ...p, pct: 100 * p.amount / gross }));
@@ -508,6 +510,7 @@ const APP_OPTIONS = {
                 ['Student loan', h.includeStudentLoan && plan ? plan.label : 'None'],
                 ['Childcare support at risk above £100,000', h.childcareSubsidyAmount ? this.fmtMoney(h.childcareSubsidyAmount) + ' a year' : 'None'],
                 ['Other salary sacrifice', yearly(this.summary.otherSacrifice)],
+                ['Gift Aid donations', yearly(this.summary.giftAid)],
                 ['Benefits in kind', yearly(this.summary.benefitsInKind)],
                 ['Pension income on top', yearly(this.summary.pensionIncome)],
                 ['Savings interest', yearly(inv.savings)],
@@ -531,6 +534,7 @@ const APP_OPTIONS = {
             if (this.household.childcareSubsidyAmount) rows.push(row('Childcare support kept', s => s.childcareCredit, 'money'));
             if (this.household.childcareSubsidyAmount || this.household.children) rows.push(row('Net income including support', s => s.netIncome, 'money'));
             if (this.pensionActive) rows.push(row('Net cost of pension contribution', s => s.pensionNetCost, 'money'));
+            if (this.household.giftAid > 0) rows.push(row('Net cost of Gift Aid donations', s => s.giftAidNetCost, 'money'));
             return rows;
         },
         // warn only once the pay figure differs from the default. Other settings are usually exploration.
@@ -655,7 +659,7 @@ const APP_OPTIONS = {
         emptySummary() {
             return {
                 cashIncome: 0, totalIncome: 0, capitalGainsTax: 0, savingsTax: 0, dividendTax: 0, benefitsInKind: 0,
-                pensionIncome: 0, otherSacrifice: 0, reliefViaReturn: 0, investments: { savings: 0, dividends: 0, gains: 0 },
+                pensionIncome: 0, otherSacrifice: 0, giftAid: 0, reliefViaReturn: 0, investments: { savings: 0, dividends: 0, gains: 0 },
                 income: 0, netIncome: 0, cashTakeHome: 0, cashWithBenefits: 0, loanRepayments: 0, incomeTaxAmount: 0, taxRate: 0, pensionNetCost: 0, adjustedNetIncome: 0, totalTax: 0, effectiveRate: 0, marginalRate: 0,
                 employerNi: 0, childBenefitCredit: 0, childcareCredit: 0,
                 pensionGross: 0, pensionEmployeeOutlay: 0,
@@ -883,6 +887,7 @@ const APP_OPTIONS = {
             if (s.capitalGainsTax > 0) rows.push({ label: 'Capital gains tax', amount: s.capitalGainsTax });
             if (s.pensionEmployeeOutlay > 0) rows.push({ label: 'Your pension contributions', amount: s.pensionEmployeeOutlay, fixed: true });
             if (s.otherSacrifice > 0) rows.push({ label: 'Other salary sacrifice', amount: s.otherSacrifice, fixed: true });
+            if (s.giftAid > 0) rows.push({ label: 'Gift Aid donations', amount: s.giftAid, fixed: true });
             this.roundToTotal(rows, Math.round(s.cashIncome) - cash);
             rows.push({ label: 'Cash take-home', amount: cash, kind: 'total' });
             const support = [];
